@@ -18,7 +18,7 @@ enum class AiCapabilityTier(
 ) {
     TIER_1_PRIMARY(
         badgeLabel = "Tier 1 • Standard AI",
-        modelDisplayName = "Gemini 3.8 Flash",
+        modelDisplayName = "Gemini 4 Hydrogen",
         description = "Full multimodal reasoning & deep culinary context",
         badgeLabelRes = R.string.tier_badge_1
     ),
@@ -46,8 +46,8 @@ enum class AiFeatureType(val displayName: String) {
 
 object AiModelConfig {
     // Tier 1 — Primary Standard (used when quota < 80% and Eco Mode is off)
-    const val PRIMARY_REASONING_MODEL = "gemini-3.8-flash"
-    const val PRIMARY_VISION_MODEL = "gemini-3.8-flash"
+    const val PRIMARY_REASONING_MODEL = "gemini-4-hydrogen"
+    const val PRIMARY_VISION_MODEL = "gemini-4-hydrogen"
 
     // Tier 2 — High-Efficiency Lite (used on 429, >= 80% quota, or Eco Lite Mode)
     const val ECONOMY_LITE_MODEL = "gemini-3.5-flash-lite"

@@ -40,7 +40,7 @@ object OpenFoodFactsNetworkModule {
     private const val CONNECT_TIMEOUT_SEC = 8L
     private const val READ_TIMEOUT_SEC = 8L
     private const val WRITE_TIMEOUT_SEC = 8L
-    private const val USER_AGENT = "PantryPulse-Android/1.3 (Zero-Waste Kitchen Companion)"
+    private const val USER_AGENT = "PantryPulse-Android/1.4 (Zero-Waste Kitchen Companion)"
 
     val gson: Gson by lazy {
         GsonBuilder()

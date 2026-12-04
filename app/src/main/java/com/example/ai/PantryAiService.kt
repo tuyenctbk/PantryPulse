@@ -12,14 +12,25 @@ import com.example.data.RecipeCategoryFilter
 import com.example.data.RecipeSuggestion
 import com.example.data.ScanCaptureMode
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.util.Locale
 import java.util.UUID
@@ -162,78 +173,122 @@ class PantryAiService(
         )
     )
 
-    // Tier 1 Primary Models (lazy)
+    private fun structuredJsonConfig(schema: Schema, level: ThinkingLevel) = generationConfig {
+        responseMimeType = "application/json"
+        responseSchema = schema
+        maxOutputTokens = 8192
+        thinkingConfig = thinkingConfig {
+            thinkingLevel = level
+        }
+    }
+
+    private fun chatConfig(level: ThinkingLevel) = generationConfig {
+        thinkingConfig = thinkingConfig {
+            thinkingLevel = level
+        }
+    }
+
+    // Tier 1 Primary Models (lazy, ThinkingLevel.LOW for gemini-4-hydrogen)
     private val primaryVisionModel by lazy {
         Firebase.ai.generativeModel(
             modelName = AiModelConfig.PRIMARY_VISION_MODEL,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = visionSchema
-            }
+            generationConfig = structuredJsonConfig(visionSchema, ThinkingLevel.LOW)
         )
     }
 
     private val primaryRecipeModel by lazy {
         Firebase.ai.generativeModel(
             modelName = AiModelConfig.PRIMARY_REASONING_MODEL,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = recipeRankingSchema
-            }
+            generationConfig = structuredJsonConfig(recipeRankingSchema, ThinkingLevel.LOW)
         )
     }
 
     private val primaryPreservationModel by lazy {
         Firebase.ai.generativeModel(
             modelName = AiModelConfig.PRIMARY_REASONING_MODEL,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = preservationSchema
-            }
+            generationConfig = structuredJsonConfig(preservationSchema, ThinkingLevel.LOW)
         )
     }
 
     private val primaryChatModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = AiModelConfig.PRIMARY_REASONING_MODEL
+            modelName = AiModelConfig.PRIMARY_REASONING_MODEL,
+            generationConfig = chatConfig(ThinkingLevel.LOW)
         )
     }
 
-    // Tier 2 Economy Lite Models (lazy)
+    // Tier 2 Economy Lite Models (lazy, ThinkingLevel.MINIMAL for gemini-3.5-flash-lite)
     private val economyVisionModel by lazy {
         Firebase.ai.generativeModel(
             modelName = AiModelConfig.ECONOMY_VISION_MODEL,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = visionSchema
-            }
+            generationConfig = structuredJsonConfig(visionSchema, ThinkingLevel.MINIMAL)
         )
     }
 
     private val economyRecipeModel by lazy {
         Firebase.ai.generativeModel(
             modelName = AiModelConfig.ECONOMY_LITE_MODEL,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = recipeRankingSchema
-            }
+            generationConfig = structuredJsonConfig(recipeRankingSchema, ThinkingLevel.MINIMAL)
         )
     }
 
     private val economyPreservationModel by lazy {
         Firebase.ai.generativeModel(
             modelName = AiModelConfig.ECONOMY_LITE_MODEL,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = preservationSchema
-            }
+            generationConfig = structuredJsonConfig(preservationSchema, ThinkingLevel.MINIMAL)
         )
     }
 
     private val economyChatModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = AiModelConfig.ECONOMY_LITE_MODEL
+            modelName = AiModelConfig.ECONOMY_LITE_MODEL,
+            generationConfig = chatConfig(ThinkingLevel.MINIMAL)
         )
+    }
+
+    private suspend fun collectStreamedText(model: GenerativeModel, prompt: String): String {
+        val buffer = StringBuilder()
+        model.generateContentStream(prompt).collect { chunk ->
+            buffer.append(chunk.text.orEmpty())
+        }
+        return buffer.toString()
+    }
+
+    private suspend fun collectStreamedText(model: GenerativeModel, inputContent: Content): String {
+        val buffer = StringBuilder()
+        model.generateContentStream(inputContent).collect { chunk ->
+            buffer.append(chunk.text.orEmpty())
+        }
+        return buffer.toString()
+    }
+
+    private suspend fun runWithTransientFailover(
+        preferredTier: AiCapabilityTier,
+        primaryModel: GenerativeModel,
+        economyModel: GenerativeModel,
+        operationLabel: String,
+        call: suspend (GenerativeModel) -> String
+    ): Triple<String?, AiCapabilityTier, Boolean> {
+        if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
+            val text = withTimeout(FALLBACK_TIMEOUT_MS) { call(economyModel) }
+            return Triple(text, AiCapabilityTier.TIER_2_ECO_LITE, false)
+        }
+        try {
+            val text = withTimeout(PRIMARY_TIMEOUT_MS) { call(primaryModel) }
+            return Triple(text, AiCapabilityTier.TIER_1_PRIMARY, false)
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "$operationLabel Tier 1 timed out after ${PRIMARY_TIMEOUT_MS}ms; auto-cascading to Tier 2 Economy Lite", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                throw e
+            }
+            Log.w(TAG, "$operationLabel Tier 1 hit transient error; auto-cascading to Tier 2 Economy Lite", e)
+        }
+        val fallbackText = withTimeout(FALLBACK_TIMEOUT_MS) { call(economyModel) }
+        return Triple(fallbackText, AiCapabilityTier.TIER_2_ECO_LITE, true)
     }
 
     suspend fun analyzeFridgePhotos(
@@ -284,7 +339,11 @@ class PantryAiService(
         val byokKey = byokApiKeyProvider()?.takeIf { it.isNotBlank() }
         val (responseText, actualTier, cascaded) = if (byokKey != null) {
             val byokPrompt = "$prompt Return ONLY valid JSON with fields: summaryNote (string) and ingredients (array of {name, category, quantity, daysUntilExpiry, visualConditionNote, storageTip, estimatedValueDollars})."
-            val modelName = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) "gemini-2.5-flash-lite" else "gemini-2.5-flash"
+            val modelName = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
+                AiModelConfig.ECONOMY_VISION_MODEL
+            } else {
+                AiModelConfig.PRIMARY_VISION_MODEL
+            }
             val text = ByokGeminiRestClient.generateContent(
                 apiKey = byokKey,
                 modelName = modelName,
@@ -293,24 +352,13 @@ class PantryAiService(
                 expectJson = true
             )
             Triple(text, preferredTier, false)
-        } else if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
-            val res = economyVisionModel.generateContent(inputContent)
-            Triple(res.text, AiCapabilityTier.TIER_2_ECO_LITE, false)
         } else {
-            try {
-                val res = primaryVisionModel.generateContent(inputContent)
-                Triple(res.text, AiCapabilityTier.TIER_1_PRIMARY, false)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (isQuotaOrRateLimitException(e)) {
-                    Log.w("PantryAiService", "Tier 1 hit rate-limit/quota, auto-cascading to Tier 2 Economy Lite", e)
-                    val fallbackRes = economyVisionModel.generateContent(inputContent)
-                    Triple(fallbackRes.text, AiCapabilityTier.TIER_2_ECO_LITE, true)
-                } else {
-                    throw e
-                }
-            }
+            runWithTransientFailover(
+                preferredTier = preferredTier,
+                primaryModel = primaryVisionModel,
+                economyModel = economyVisionModel,
+                operationLabel = "Vision scan"
+            ) { model -> collectStreamedText(model, inputContent) }
         }
 
         val jsonString = unwrapJsonPayload(responseText) ?: throw IllegalStateException("Gemini Vision returned an empty response.")
@@ -403,7 +451,11 @@ class PantryAiService(
         val byokKey = byokApiKeyProvider()?.takeIf { it.isNotBlank() }
         val (responseText, actualTier, cascaded) = if (byokKey != null) {
             val byokPrompt = "$prompt\nReturn ONLY valid JSON: {\"recipes\":[{\"rank\":1,\"title\":\"...\",\"recipeCategory\":\"QUICK_EASY\",\"rescueScore\":95,\"prepTimeMinutes\":20,\"servings\":2,\"caloriesPerServing\":360,\"estimatedCostPerServing\":2.0,\"applianceUsed\":\"...\",\"whyItRescues\":\"...\",\"expiringIngredientsUsed\":[],\"pantryIngredientsUsed\":[],\"spicesUsed\":[],\"steps\":[],\"chefTip\":\"...\"}]}"
-            val modelName = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) "gemini-2.5-flash-lite" else "gemini-2.5-flash"
+            val modelName = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
+                AiModelConfig.ECONOMY_LITE_MODEL
+            } else {
+                AiModelConfig.PRIMARY_REASONING_MODEL
+            }
             val text = ByokGeminiRestClient.generateContent(
                 apiKey = byokKey,
                 modelName = modelName,
@@ -411,24 +463,13 @@ class PantryAiService(
                 expectJson = true
             )
             Triple(text, preferredTier, false)
-        } else if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
-            val res = economyRecipeModel.generateContent(prompt)
-            Triple(res.text, AiCapabilityTier.TIER_2_ECO_LITE, false)
         } else {
-            try {
-                val res = primaryRecipeModel.generateContent(prompt)
-                Triple(res.text, AiCapabilityTier.TIER_1_PRIMARY, false)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (isQuotaOrRateLimitException(e)) {
-                    Log.w("PantryAiService", "Tier 1 recipe model rate-limited, auto-cascading to Tier 2 Economy Lite", e)
-                    val fallbackRes = economyRecipeModel.generateContent(prompt)
-                    Triple(fallbackRes.text, AiCapabilityTier.TIER_2_ECO_LITE, true)
-                } else {
-                    throw e
-                }
-            }
+            runWithTransientFailover(
+                preferredTier = preferredTier,
+                primaryModel = primaryRecipeModel,
+                economyModel = economyRecipeModel,
+                operationLabel = "Recipe ranking"
+            ) { model -> collectStreamedText(model, prompt) }
         }
 
         val jsonString = unwrapJsonPayload(responseText) ?: throw IllegalStateException("Recipe generator returned empty text.")
@@ -508,7 +549,11 @@ class PantryAiService(
 
         val byokKey = byokApiKeyProvider()?.takeIf { it.isNotBlank() }
         if (byokKey != null) {
-            val modelName = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) "gemini-2.5-flash-lite" else "gemini-2.5-flash"
+            val modelName = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
+                AiModelConfig.ECONOMY_LITE_MODEL
+            } else {
+                AiModelConfig.PRIMARY_REASONING_MODEL
+            }
             return flow {
                 emit(
                     ByokGeminiRestClient.generateContent(
@@ -521,14 +566,46 @@ class PantryAiService(
             }
         }
 
-        val targetModel = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
-            economyChatModel
-        } else {
-            primaryChatModel
+        if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
+            return economyChatModel.generateContentStream(fullPrompt).map { chunk ->
+                chunk.text.orEmpty()
+            }
         }
 
-        return targetModel.generateContentStream(fullPrompt).map { chunk ->
-            chunk.text.orEmpty()
+        return flow {
+            var emittedAny = false
+            try {
+                withTimeout(PRIMARY_TIMEOUT_MS) {
+                    primaryChatModel.generateContentStream(fullPrompt).collect { chunk ->
+                        val delta = chunk.text
+                        if (!delta.isNullOrEmpty()) {
+                            emittedAny = true
+                            emit(delta)
+                        }
+                    }
+                }
+                if (emittedAny) return@flow
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                if (emittedAny) return@flow
+                Log.w(TAG, "Chat Tier 1 timed out after ${PRIMARY_TIMEOUT_MS}ms; auto-cascading to Tier 2 Economy Lite", e)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (emittedAny || !isTransientAiFailure(e)) {
+                    throw e
+                }
+                Log.w(TAG, "Chat Tier 1 hit transient error; auto-cascading to Tier 2 Economy Lite", e)
+            }
+
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                economyChatModel.generateContentStream(fullPrompt).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        emit(delta)
+                    }
+                }
+            }
         }
     }
 
@@ -568,7 +645,11 @@ class PantryAiService(
         val byokKey = byokApiKeyProvider()?.takeIf { it.isNotBlank() }
         val (responseText, actualTier, cascaded) = if (byokKey != null) {
             val byokPrompt = "$prompt Return ONLY valid JSON: {\"ingredients\":[{\"name\":\"...\",\"category\":\"PRODUCE\",\"quantity\":\"1 unit\",\"daysUntilExpiry\":3,\"visualConditionNote\":\"...\",\"storageTip\":\"...\",\"estimatedValueDollars\":3.5}]}"
-            val modelName = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) "gemini-2.5-flash-lite" else "gemini-2.5-flash"
+            val modelName = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
+                AiModelConfig.ECONOMY_LITE_MODEL
+            } else {
+                AiModelConfig.PRIMARY_REASONING_MODEL
+            }
             val text = ByokGeminiRestClient.generateContent(
                 apiKey = byokKey,
                 modelName = modelName,
@@ -576,24 +657,13 @@ class PantryAiService(
                 expectJson = true
             )
             Triple(text, preferredTier, false)
-        } else if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
-            val res = economyVisionModel.generateContent(prompt)
-            Triple(res.text, AiCapabilityTier.TIER_2_ECO_LITE, false)
         } else {
-            try {
-                val res = primaryVisionModel.generateContent(prompt)
-                Triple(res.text, AiCapabilityTier.TIER_1_PRIMARY, false)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (isQuotaOrRateLimitException(e)) {
-                    Log.w("PantryAiService", "Tier 1 voice parse hit rate-limit, auto-cascading to Tier 2 Economy Lite", e)
-                    val fallbackRes = economyVisionModel.generateContent(prompt)
-                    Triple(fallbackRes.text, AiCapabilityTier.TIER_2_ECO_LITE, true)
-                } else {
-                    throw e
-                }
-            }
+            runWithTransientFailover(
+                preferredTier = preferredTier,
+                primaryModel = primaryVisionModel,
+                economyModel = economyVisionModel,
+                operationLabel = "Voice parse"
+            ) { model -> collectStreamedText(model, prompt) }
         }
 
         val jsonString = unwrapJsonPayload(responseText) ?: throw IllegalStateException("Voice-to-Inventory AI returned empty text.")
@@ -679,7 +749,11 @@ class PantryAiService(
         val byokKey = byokApiKeyProvider()?.takeIf { it.isNotBlank() }
         val (responseText, actualTier, cascaded) = if (byokKey != null) {
             val byokPrompt = "$prompt\nReturn ONLY valid JSON: {\"analysisSummary\":\"...\",\"guides\":[{\"ingredientName\":\"...\",\"methodType\":\"FREEZE_LOCK\",\"extendedShelfLifeDays\":30,\"urgencyHeadline\":\"...\",\"personalizedStorageTip\":\"...\",\"preservationSteps\":[],\"bestUseAfterPreserving\":\"...\"}]}"
-            val modelName = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) "gemini-2.5-flash-lite" else "gemini-2.5-flash"
+            val modelName = if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
+                AiModelConfig.ECONOMY_LITE_MODEL
+            } else {
+                AiModelConfig.PRIMARY_REASONING_MODEL
+            }
             val text = ByokGeminiRestClient.generateContent(
                 apiKey = byokKey,
                 modelName = modelName,
@@ -687,24 +761,13 @@ class PantryAiService(
                 expectJson = true
             )
             Triple(text, preferredTier, false)
-        } else if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
-            val res = economyPreservationModel.generateContent(prompt)
-            Triple(res.text, AiCapabilityTier.TIER_2_ECO_LITE, false)
         } else {
-            try {
-                val res = primaryPreservationModel.generateContent(prompt)
-                Triple(res.text, AiCapabilityTier.TIER_1_PRIMARY, false)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (isQuotaOrRateLimitException(e)) {
-                    Log.w("PantryAiService", "Tier 1 preservation coach hit rate-limit, auto-cascading to Tier 2 Economy Lite", e)
-                    val fallbackRes = economyPreservationModel.generateContent(prompt)
-                    Triple(fallbackRes.text, AiCapabilityTier.TIER_2_ECO_LITE, true)
-                } else {
-                    throw e
-                }
-            }
+            runWithTransientFailover(
+                preferredTier = preferredTier,
+                primaryModel = primaryPreservationModel,
+                economyModel = economyPreservationModel,
+                operationLabel = "Preservation coach"
+            ) { model -> collectStreamedText(model, prompt) }
         }
 
         val jsonString = unwrapJsonPayload(responseText) ?: throw IllegalStateException("Shelf-Life Preservation AI returned empty text.")
@@ -769,6 +832,24 @@ class PantryAiService(
     }
 
     companion object {
+        private const val TAG = "PantryAiService"
+        private const val PRIMARY_TIMEOUT_MS = 25_000L
+        private const val FALLBACK_TIMEOUT_MS = 35_000L
+
+        private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+        private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+        private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+            "unavailable",
+            "overloaded",
+            "high demand",
+            "resource exhausted",
+            "resource_exhausted",
+            "quota",
+            "rate limit",
+            "too many requests",
+            "deadline exceeded"
+        )
+
         fun unwrapJsonPayload(raw: String?): String? {
             val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             if (!trimmed.startsWith("```")) return trimmed
@@ -781,9 +862,27 @@ class PantryAiService(
                 .takeIf { it.isNotEmpty() }
         }
 
+        fun isTransientAiFailure(e: Exception): Boolean {
+            if (e is RequestTimeoutException || e is QuotaExceededException) {
+                return true
+            }
+            if (e is ServerException) {
+                val message = ((e.message ?: "") + " " + (e.cause?.message ?: "")).lowercase()
+                if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+                    return false
+                }
+                return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+                    TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+            }
+            return isQuotaOrRateLimitException(e)
+        }
+
         fun isQuotaOrRateLimitException(e: Throwable): Boolean {
             val msg = (e.message ?: "") + " " + (e.cause?.message ?: "")
             val lower = msg.lowercase()
+            if ("app check" in lower || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(lower)) {
+                return false
+            }
             return lower.contains("429") ||
                 lower.contains("resource_exhausted") ||
                 lower.contains("quota") ||

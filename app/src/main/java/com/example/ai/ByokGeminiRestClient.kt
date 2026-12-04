@@ -31,7 +31,7 @@ object ByokGeminiRestClient {
         bitmaps: List<Bitmap> = emptyList(),
         expectJson: Boolean = false
     ): String = withContext(Dispatchers.IO) {
-        val safeModel = modelName.trim().ifBlank { "gemini-2.5-flash" }
+        val safeModel = modelName.trim().ifBlank { AiModelConfig.PRIMARY_REASONING_MODEL }
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent"
 
         val parts = JSONArray()

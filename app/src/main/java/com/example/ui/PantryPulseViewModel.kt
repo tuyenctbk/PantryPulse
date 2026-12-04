@@ -866,7 +866,7 @@ class PantryPulseViewModel(application: Application) : AndroidViewModel(applicat
             val preferredTier = resolveEffectiveTier(snap, forceTier, byokActive)
             _voiceParseState.value = VoiceParseUiState.Parsing
             try {
-                val result = withTimeout(45_000L) {
+                val result = withTimeout(62_000L) {
                     aiService.parseVoiceInventoryTranscript(
                         transcript = cleaned,
                         preferredTier = preferredTier
@@ -1162,7 +1162,7 @@ class PantryPulseViewModel(application: Application) : AndroidViewModel(applicat
             val preferredTier = resolveEffectiveTier(snap, forceTier, byokActive)
             _preservationState.value = PreservationCoachUiState.Analyzing
             try {
-                val result = withTimeout(50_000L) {
+                val result = withTimeout(62_000L) {
                     aiService.analyzeShelfLifeAndPreservation(
                         items = currentItems,
                         preferredTier = preferredTier
