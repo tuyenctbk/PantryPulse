@@ -82,7 +82,7 @@ class OfflineBarcodeCache(private val context: Context) {
             if (name.isEmpty()) return null
             val category = PantryCategory.fromString(parts[1])
             val quantity = parts[2].trim().ifEmpty { "1 package" }
-            val days = parts[3].toIntOrNull()?.coerceIn(1, 90) ?: 7
+            val days = parts[3].toIntOrNull()?.coerceIn(1, 365) ?: 7
             val tip = parts[4].trim().ifEmpty { OpenFoodFactsClient.defaultStorageTip(category) }
             val value = parts[5].toDoubleOrNull()?.coerceIn(0.50, 50.0) ?: 3.50
 

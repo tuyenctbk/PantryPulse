@@ -2259,7 +2259,8 @@ private fun IngredientFormDialog(
     var name by rememberSaveable { mutableStateOf(initialName) }
     var quantity by rememberSaveable { mutableStateOf(initialQuantity) }
     var selectedCategory by rememberSaveable { mutableStateOf(initialCategory) }
-    var daysSlider by rememberSaveable { mutableFloatStateOf(initialDays.coerceIn(0, 90).toFloat()) }
+    val maxShelfDays = maxOf(90, initialDays.coerceIn(0, 365))
+    var daysSlider by rememberSaveable { mutableFloatStateOf(initialDays.coerceIn(0, maxShelfDays).toFloat()) }
     var note by rememberSaveable { mutableStateOf(initialNote) }
 
     AlertDialog(
@@ -2311,7 +2312,7 @@ private fun IngredientFormDialog(
                     }
                 }
 
-                val daysInt = daysSlider.roundToInt().coerceIn(0, 90)
+                val daysInt = daysSlider.roundToInt().coerceIn(0, maxShelfDays)
                 val computedDateText = remember(daysInt) {
                     formatExpiryDate(computeExpiryEpochMillis(daysInt))
                 }
@@ -2352,7 +2353,7 @@ private fun IngredientFormDialog(
                 Slider(
                     value = daysSlider,
                     onValueChange = { daysSlider = it },
-                    valueRange = 0f..90f
+                    valueRange = 0f..maxShelfDays.toFloat()
                 )
 
                 OutlinedTextField(
@@ -2372,7 +2373,7 @@ private fun IngredientFormDialog(
                             name,
                             selectedCategory,
                             quantity,
-                            daysSlider.roundToInt().coerceIn(0, 90),
+                            daysSlider.roundToInt().coerceIn(0, maxShelfDays),
                             note
                         )
                     }

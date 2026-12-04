@@ -511,6 +511,11 @@ fun AiValueReceiptDialog(
                 }
 
                 // 2. Active Capability Tier & Quota Ledger Progress
+                val effectiveDialogTier = when {
+                    hasByokKey && quota.ecoLiteMode -> AiCapabilityTier.TIER_2_ECO_LITE
+                    hasByokKey -> AiCapabilityTier.TIER_1_PRIMARY
+                    else -> quota.activeCapabilityTier
+                }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(16.dp),
@@ -522,7 +527,7 @@ fun AiValueReceiptDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = stringResource(id = quota.activeCapabilityTier.badgeLabelRes),
+                                text = stringResource(id = effectiveDialogTier.badgeLabelRes),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
                             )
@@ -548,7 +553,7 @@ fun AiValueReceiptDialog(
                         Text(
                             text = stringResource(
                                 id = R.string.receipt_active_model_fmt,
-                                quota.activeCapabilityTier.modelDisplayName
+                                effectiveDialogTier.modelDisplayName
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

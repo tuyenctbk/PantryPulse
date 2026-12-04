@@ -24,12 +24,13 @@ import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.util.Locale
@@ -297,7 +298,13 @@ class PantryAiService(
         customFocusNote: String,
         preferredTier: AiCapabilityTier = AiCapabilityTier.TIER_1_PRIMARY
     ): AiInferenceResult<Pair<String, List<DetectedIngredient>>> {
-        val optimizedBitmaps = bitmaps.map { AiModelConfig.optimizeBitmapForUpload(it) }
+        val validBitmaps = bitmaps.filterNot { it.isRecycled }
+        if (validBitmaps.isEmpty()) {
+            throw IllegalStateException("No valid fridge photos available to inspect.")
+        }
+        val optimizedBitmaps = withContext(Dispatchers.Default) {
+            validBitmaps.map { AiModelConfig.optimizeBitmapForUpload(it) }
+        }
         val prompt = buildString {
             when (captureMode) {
                 ScanCaptureMode.FRIDGE_SHELF -> {
@@ -319,7 +326,9 @@ class PantryAiService(
         }
 
         // Check 45-second Fingerprint Deduplication Cache
-        val fingerprint = AiModelConfig.computeRequestFingerprint(prompt, optimizedBitmaps)
+        val fingerprint = withContext(Dispatchers.Default) {
+            AiModelConfig.computeRequestFingerprint(prompt, optimizedBitmaps)
+        }
         val now = System.currentTimeMillis()
         cachedVisionResult?.let { cached ->
             if (cached.fingerprint == fingerprint && (now - cached.timestampMs) <= AiModelConfig.DEDUP_CACHE_TTL_MS) {
@@ -385,7 +394,9 @@ class PantryAiService(
         }
 
         val payload = summary to detected
-        cachedVisionResult = CachedEntry(fingerprint, now, payload)
+        if (detected.isNotEmpty()) {
+            cachedVisionResult = CachedEntry(fingerprint, now, payload)
+        }
         return AiInferenceResult(
             data = payload,
             tierUsed = actualTier,
@@ -507,7 +518,9 @@ class PantryAiService(
             emptyList()
         }
 
-        cachedRecipeResult = CachedEntry(fingerprint, now, recipes)
+        if (recipes.isNotEmpty()) {
+            cachedRecipeResult = CachedEntry(fingerprint, now, recipes)
+        }
         return AiInferenceResult(
             data = recipes,
             tierUsed = actualTier,
@@ -567,8 +580,15 @@ class PantryAiService(
         }
 
         if (preferredTier == AiCapabilityTier.TIER_2_ECO_LITE) {
-            return economyChatModel.generateContentStream(fullPrompt).map { chunk ->
-                chunk.text.orEmpty()
+            return flow {
+                withTimeout(FALLBACK_TIMEOUT_MS) {
+                    economyChatModel.generateContentStream(fullPrompt).collect { chunk ->
+                        val delta = chunk.text
+                        if (!delta.isNullOrEmpty()) {
+                            emit(delta)
+                        }
+                    }
+                }
             }
         }
 
@@ -689,7 +709,9 @@ class PantryAiService(
             emptyList()
         }
 
-        cachedVoiceParseResult = CachedEntry(fingerprint, now, parsed)
+        if (parsed.isNotEmpty()) {
+            cachedVoiceParseResult = CachedEntry(fingerprint, now, parsed)
+        }
         return AiInferenceResult(
             data = parsed,
             tierUsed = actualTier,
@@ -822,7 +844,9 @@ class PantryAiService(
         }
 
         val payload = summary to parsedGuides
-        cachedPreservationResult = CachedEntry(fingerprint, now, payload)
+        if (parsedGuides.isNotEmpty()) {
+            cachedPreservationResult = CachedEntry(fingerprint, now, payload)
+        }
         return AiInferenceResult(
             data = payload,
             tierUsed = actualTier,

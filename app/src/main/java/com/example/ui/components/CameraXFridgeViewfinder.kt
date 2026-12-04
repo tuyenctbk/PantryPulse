@@ -759,6 +759,7 @@ private fun CapturedFrameQueueDock(
     if (capturedBitmaps.isNotEmpty() && onScanPhotoBarcode != null) {
         OutlinedButton(
             onClick = { onScanPhotoBarcode(capturedBitmaps.first()) },
+            enabled = !isIngesting,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)

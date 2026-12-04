@@ -639,7 +639,7 @@ class PantryPulseViewModel(application: Application) : AndroidViewModel(applicat
             val preferredTier = resolveEffectiveTier(snap, forceTier, byokActive)
             _visionScanState.value = VisionScanUiState.Analyzing
             try {
-                val result = withTimeout(60_000L) {
+                val result = withTimeout(62_000L) {
                     aiService.analyzeFridgePhotos(
                         bitmaps = photos,
                         captureMode = _scanCaptureMode.value,
@@ -1357,7 +1357,7 @@ class PantryPulseViewModel(application: Application) : AndroidViewModel(applicat
             try {
                 val activeCats = _selectedRecipeCategories.value
                 val combinedNote = buildCombinedDietaryAndIngredientNote(cravingOrNote)
-                val result = withTimeout(60_000L) {
+                val result = withTimeout(62_000L) {
                     aiService.generateRankedRescueRecipes(
                         items = currentItems,
                         kitchenSetup = kitchenSetup.value,
@@ -1529,7 +1529,7 @@ class PantryPulseViewModel(application: Application) : AndroidViewModel(applicat
 
             val accumulated = StringBuilder()
             try {
-                withTimeout(60_000L) {
+                withTimeout(62_000L) {
                     aiService.streamChefChatResponse(
                         userMessage = trimmed,
                         items = pantryItems.value,

@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,6 +93,9 @@ import com.example.ui.theme.ExpiringAmber
 import com.example.ui.theme.ExpiringAmberContainer
 import com.example.ui.theme.FreshEmerald
 import com.example.ui.theme.FreshEmeraldContainer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun FridgeScannerScreen(
@@ -144,20 +148,23 @@ fun FridgeScannerScreen(
 
     var focusNote by rememberSaveable { mutableStateOf("") }
     var barcodeInput by rememberSaveable { mutableStateOf("") }
+    val coroutineScope = rememberCoroutineScope()
 
     // Zero-permission Google Play compliant Photo Picker for up to 2 fridge/receipt photos
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(2)
     ) { uris: List<Uri> ->
-        var addedAny = false
-        uris.take(2).forEach { uri ->
-            CameraBitmapProcessor.decodeSampledBitmapFromUri(context, uri)?.let { bmp ->
-                onAddPhoto(bmp)
-                addedAny = true
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val decodedBitmaps = withContext(Dispatchers.IO) {
+                uris.take(2).mapNotNull { uri ->
+                    CameraBitmapProcessor.decodeSampledBitmapFromUri(context, uri)
+                }
             }
-        }
-        if (addedAny) {
-            onAnalyzePhotos(focusNote)
+            decodedBitmaps.forEach { bmp -> onAddPhoto(bmp) }
+            if (decodedBitmaps.isNotEmpty()) {
+                onAnalyzePhotos(focusNote)
+            }
         }
     }
 
@@ -725,6 +732,7 @@ private fun CameraPermissionGateWithIngestionDock(
             if (capturedBitmaps.isNotEmpty()) {
                 OutlinedButton(
                     onClick = { onScanPhotoBarcode(capturedBitmaps.first()) },
+                    enabled = !isAnalyzing,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)

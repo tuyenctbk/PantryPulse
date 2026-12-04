@@ -49,12 +49,17 @@ object OpenFoodFactsClient {
         val patterns = listOf("yyyy-MM-dd", "dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM")
         for (pattern in patterns) {
             val parsed = runCatching {
-                java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+                val pos = java.text.ParsePosition(0)
+                val date = java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
                     isLenient = false
-                }.parse(cleaned)
+                }.parse(cleaned, pos)
+                if (date != null && pos.index == cleaned.length) date else null
             }.getOrNull()
             if (parsed != null) {
                 val diffDays = ((parsed.time - nowMillis) / 86_400_000L).toInt()
+                // Ignore stale/past crowd-sourced dates on Open Food Facts so shelf-stable items
+                // fall back to category shelf-life estimates instead of flashing "1d critical".
+                if (diffDays <= 0) return null
                 return diffDays.coerceIn(1, 365)
             }
         }

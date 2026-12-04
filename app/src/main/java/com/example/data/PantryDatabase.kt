@@ -153,7 +153,7 @@ abstract class PantryDatabase : RoomDatabase() {
                     "pantry_pulse_offline.db"
                 )
                     .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance
                 instance

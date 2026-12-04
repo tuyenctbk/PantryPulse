@@ -517,10 +517,17 @@ fun CameraXPreviewElement(
         }
     }
 
-    // Shut down analyzer executor and ML Kit BarcodeScanner when composable leaves composition
+    // Shut down analyzer executor and close ML Kit BarcodeScanner on that same thread after
+    // queued frames drain so scanner.close() never races an in-flight scanner.process() call.
     DisposableEffect(analysisExecutor, barcodeScanner) {
         onDispose {
-            runCatching { barcodeScanner.close() }
+            runCatching {
+                analysisExecutor.execute {
+                    runCatching { barcodeScanner.close() }
+                }
+            }.onFailure {
+                runCatching { barcodeScanner.close() }
+            }
             analysisExecutor.shutdown()
         }
     }

@@ -61,11 +61,14 @@ object CookingVoiceCommandParser {
                 return CookingVoiceCommand.SetTimerSeconds(seconds = totalSeconds, autoStart = true)
             }
 
-            // Check spoken word numbers e.g. "set a five minute timer", "cinco minutos temporizador"
-            val wordMinMatch = Regex("\\b([a-z]+)\\s+(minute|minutes|min|minuto|minutos|minuten|minuti)\\b").find(lower)
+            // Check spoken word numbers e.g. "set a five minute timer", "fünf Minuten Wecker", "thirty seconds timer"
+            val wordMinMatch = Regex("\\b([\\p{L}]+)\\s+(minute|minutes|min|minuto|minutos|minuten|minuti)\\b").find(lower)
             val wordMins = wordMinMatch?.groupValues?.get(1)?.let { numberWords[it] }
-            if (wordMins != null) {
-                return CookingVoiceCommand.SetTimerSeconds(seconds = (wordMins * 60).coerceIn(5, 7200), autoStart = true)
+            val wordSecMatch = Regex("\\b([\\p{L}]+)\\s+(second|seconds|sec|secs|segundo|segundos|secondes|sekunden|secondi)\\b").find(lower)
+            val wordSecs = wordSecMatch?.groupValues?.get(1)?.let { numberWords[it] }
+            if (wordMins != null || wordSecs != null) {
+                val totalWordSeconds = ((wordMins ?: 0) * 60 + (wordSecs ?: 0)).coerceIn(5, 7200)
+                return CookingVoiceCommand.SetTimerSeconds(seconds = totalWordSeconds, autoStart = true)
             }
 
             return when {

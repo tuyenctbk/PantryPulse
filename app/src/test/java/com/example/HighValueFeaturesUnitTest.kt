@@ -337,4 +337,61 @@ class HighValueFeaturesUnitTest {
             assertFalse(missingResult.found)
             assertTrue(missingResult.errorMessage!!.contains("HTTP 404"))
         }
+
+    @Test
+    fun cookingVoiceCommandParserHandlesAccentedMultilingualWordsAndSpokenSeconds() {
+        assertEquals(
+            CookingVoiceCommand.SetTimerSeconds(300, autoStart = true),
+            CookingVoiceCommandParser.parse("fünf Minuten Wecker")
+        )
+        assertEquals(
+            CookingVoiceCommand.SetTimerSeconds(180, autoStart = true),
+            CookingVoiceCommandParser.parse("temporizador três minutos")
+        )
+        assertEquals(
+            CookingVoiceCommand.SetTimerSeconds(30, autoStart = true),
+            CookingVoiceCommandParser.parse("thirty seconds timer")
+        )
+    }
+
+    @Test
+    fun openFoodFactsExpirationParserIgnoresPastAndMalformedDates() {
+        val nowMs = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .parse("2026-12-04")!!.time
+
+        // Past crowd-sourced date should return null (fallback to category shelf life, not 1d critical)
+        assertEquals(null, OpenFoodFactsClient.computeDaysUntilExpirationString("2023-05-01", nowMs))
+
+        // Malformed trailing day must not partially match "yyyy-MM"
+        assertEquals(null, OpenFoodFactsClient.computeDaysUntilExpirationString("2027-01-99", nowMs))
+
+        // Valid future date computes positive remaining days
+        val futureDays = OpenFoodFactsClient.computeDaysUntilExpirationString("2026-12-19", nowMs)
+        assertNotNull(futureDays)
+        assertEquals(15, futureDays!!)
+    }
+
+    @Test
+    fun offlineBarcodeCachePreservesLongPackagedShelfLifeUpTo365Days() {
+        val cannedItem = com.example.data.DetectedIngredient(
+            name = "Organic Chickpeas",
+            category = PantryCategory.PANTRY_STAPLE,
+            quantity = "400 g",
+            daysUntilExpiry = 180,
+            visualConditionNote = "Tier 0 Barcode",
+            storageTip = "Store in cool dry cupboard",
+            estimatedValueDollars = 1.99
+        )
+        val encoded = com.example.ai.OfflineBarcodeCache.encodeCachedIngredient(cannedItem)
+        val decoded = com.example.ai.OfflineBarcodeCache.decodeCachedIngredient("0012345678905", encoded)
+        assertNotNull(decoded)
+        assertEquals(180, decoded!!.daysUntilExpiry)
+    }
+
+    @Test
+    fun transientAiErrorClassifierExcludesAppCheckAndClientAuthErrors() {
+        assertTrue(com.example.ai.PantryAiService.isQuotaOrRateLimitException(RuntimeException("HTTP 429 RESOURCE_EXHAUSTED")))
+        assertFalse(com.example.ai.PantryAiService.isQuotaOrRateLimitException(RuntimeException("HTTP 403 App Check token rejected due to quota")))
+        assertFalse(com.example.ai.PantryAiService.isQuotaOrRateLimitException(RuntimeException("HTTP 401 Unauthorized")))
+    }
 }

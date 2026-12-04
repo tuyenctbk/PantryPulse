@@ -231,7 +231,7 @@ fun ManualIngredientInputScreen(
                     onAdjustStagedDays = { index, delta ->
                         val item = stagedBatch[index]
                         stagedBatch[index] = item.copy(
-                            daysUntilExpiry = (item.daysUntilExpiry + delta).coerceIn(1, 45)
+                            daysUntilExpiry = (item.daysUntilExpiry + delta).coerceIn(1, 365)
                         )
                     },
                     onRemoveStagedItem = { index ->

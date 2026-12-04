@@ -67,7 +67,11 @@ fun PersistentQuotaStatusBanner(
     modifier: Modifier = Modifier,
     hasByokKey: Boolean = false
 ) {
-    val tier = if (hasByokKey) AiCapabilityTier.TIER_1_PRIMARY else quota.activeCapabilityTier
+    val tier = when {
+        hasByokKey && quota.ecoLiteMode -> AiCapabilityTier.TIER_2_ECO_LITE
+        hasByokKey -> AiCapabilityTier.TIER_1_PRIMARY
+        else -> quota.activeCapabilityTier
+    }
 
     val targetContainerColor = when (tier) {
         AiCapabilityTier.TIER_1_PRIMARY -> MaterialTheme.colorScheme.surfaceContainerLow
