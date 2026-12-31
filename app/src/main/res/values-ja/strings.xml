@@ -787,4 +787,16 @@
     <string name="op_title_recipes_synthesized_fmt">生成: %1$d 件の救済レシピ</string>
     <string name="op_title_recipes_ranked_fmt">ランク付け: %1$d 件の救済レシピ</string>
     <string name="op_title_meal_cooked_fmt">調理完了: \'%1$s\'</string>
+
+    <!-- Google Play In-App Updates -->
+    <string name="in_app_update_available_title">アップデートがあります</string>
+    <string name="in_app_update_available_desc">新しいバージョンが Google Play で利用可能です。</string>
+    <string name="in_app_update_btn_update">今すぐ更新</string>
+    <string name="in_app_update_downloading">アップデートをダウンロード中…</string>
+    <string name="in_app_update_downloading_progress">アップデートをダウンロード中 (%1$d%%)…</string>
+    <string name="in_app_update_ready_title">アップデートのインストール準備完了</string>
+    <string name="in_app_update_ready_desc">アプリを再起動して更新を完了してください。</string>
+    <string name="in_app_update_btn_restart">再起動</string>
+    <string name="in_app_update_btn_dismiss">閉じる</string>
+    <string name="in_app_update_installing">アップデートをインストール中…</string>
 </resources>

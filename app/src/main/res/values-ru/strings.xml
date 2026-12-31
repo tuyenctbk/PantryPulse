@@ -787,4 +787,16 @@
     <string name="op_title_recipes_synthesized_fmt">Создано %1$d рецептов спасения</string>
     <string name="op_title_recipes_ranked_fmt">Подобрано %1$d рецептов спасения</string>
     <string name="op_title_meal_cooked_fmt">Приготовлено \'%1$s\'</string>
+
+    <!-- Google Play In-App Updates -->
+    <string name="in_app_update_available_title">Доступно обновление</string>
+    <string name="in_app_update_available_desc">Новая версия доступна в Google Play.</string>
+    <string name="in_app_update_btn_update">Обновить сейчас</string>
+    <string name="in_app_update_downloading">Загрузка обновления…</string>
+    <string name="in_app_update_downloading_progress">Загрузка обновления (%1$d%%)…</string>
+    <string name="in_app_update_ready_title">Обновление готово к установке</string>
+    <string name="in_app_update_ready_desc">Перезапустите приложение, чтобы завершить обновление.</string>
+    <string name="in_app_update_btn_restart">Перезапустить</string>
+    <string name="in_app_update_btn_dismiss">Закрыть</string>
+    <string name="in_app_update_installing">Установка обновления…</string>
 </resources>

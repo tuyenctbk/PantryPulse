@@ -787,4 +787,16 @@
     <string name="op_title_recipes_synthesized_fmt">Utworzono %1$d przepisów ratunkowych</string>
     <string name="op_title_recipes_ranked_fmt">Uszeregowano %1$d przepisów ratunkowych</string>
     <string name="op_title_meal_cooked_fmt">Ugotowano \'%1$s\'</string>
+
+    <!-- Google Play In-App Updates -->
+    <string name="in_app_update_available_title">Dostępna aktualizacja</string>
+    <string name="in_app_update_available_desc">Nowsza wersja jest gotowa w Google Play.</string>
+    <string name="in_app_update_btn_update">Aktualizuj teraz</string>
+    <string name="in_app_update_downloading">Pobieranie aktualizacji…</string>
+    <string name="in_app_update_downloading_progress">Pobieranie aktualizacji (%1$d%%)…</string>
+    <string name="in_app_update_ready_title">Aktualizacja gotowa do instalacji</string>
+    <string name="in_app_update_ready_desc">Uruchom ponownie aplikację, aby ukończyć aktualizację.</string>
+    <string name="in_app_update_btn_restart">Uruchom ponownie</string>
+    <string name="in_app_update_btn_dismiss">Zamknij</string>
+    <string name="in_app_update_installing">Instalowanie aktualizacji…</string>
 </resources>

@@ -787,4 +787,16 @@
     <string name="op_title_recipes_synthesized_fmt">생성 완료: %1$d 개 구출 레시피</string>
     <string name="op_title_recipes_ranked_fmt">추천 완료: %1$d 개 구출 레시피</string>
     <string name="op_title_meal_cooked_fmt">요리 완료: \'%1$s\'</string>
+
+    <!-- Google Play In-App Updates -->
+    <string name="in_app_update_available_title">업데이트 가능</string>
+    <string name="in_app_update_available_desc">Google Play에 새 버전이 준비되었습니다.</string>
+    <string name="in_app_update_btn_update">지금 업데이트</string>
+    <string name="in_app_update_downloading">업데이트 다운로드 중…</string>
+    <string name="in_app_update_downloading_progress">업데이트 다운로드 중 (%1$d%%)…</string>
+    <string name="in_app_update_ready_title">업데이트 설치 준비 완료</string>
+    <string name="in_app_update_ready_desc">업데이트를 완료하려면 앱을 다시 시작하세요.</string>
+    <string name="in_app_update_btn_restart">다시 시작</string>
+    <string name="in_app_update_btn_dismiss">닫기</string>
+    <string name="in_app_update_installing">업데이트 설치 중…</string>
 </resources>

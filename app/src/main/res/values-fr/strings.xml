@@ -787,4 +787,16 @@
     <string name="op_title_recipes_synthesized_fmt">Synthétisé %1$d recettes anti-gaspi</string>
     <string name="op_title_recipes_ranked_fmt">Classé %1$d recettes anti-gaspi</string>
     <string name="op_title_meal_cooked_fmt">Cuisiné \'%1$s\'</string>
+
+    <!-- Google Play In-App Updates -->
+    <string name="in_app_update_available_title">Mise à jour disponible</string>
+    <string name="in_app_update_available_desc">Une nouvelle version est disponible sur Google Play.</string>
+    <string name="in_app_update_btn_update">Mettre à jour</string>
+    <string name="in_app_update_downloading">Téléchargement de la mise à jour…</string>
+    <string name="in_app_update_downloading_progress">Téléchargement de la mise à jour (%1$d%%)…</string>
+    <string name="in_app_update_ready_title">Mise à jour prête à l\'installation</string>
+    <string name="in_app_update_ready_desc">Redémarrez l\'application pour terminer la mise à jour.</string>
+    <string name="in_app_update_btn_restart">Redémarrer</string>
+    <string name="in_app_update_btn_dismiss">Ignorer</string>
+    <string name="in_app_update_installing">Installation de la mise à jour…</string>
 </resources>
